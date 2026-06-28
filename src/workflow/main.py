@@ -37,8 +37,15 @@ def get_latest_release(state: ReleaseState) -> ReleaseState:
     tool = tools_map.get("Get latest release")
     if not tool:
         raise RuntimeError("GitHub tool 'Get latest release' not found.")
-    result = tool.run({"repo": os.getenv("GITHUB_REPOSITORY")})
-    state["release_info"] = str(result)
+    try:
+        result = tool.run({"repo": os.getenv("GITHUB_REPOSITORY")})
+        state["release_info"] = str(result)
+    except Exception as e:
+        # GitHub returns 404 when the repo has no published releases yet.
+        state["release_info"] = (
+            f"No previous release found for {os.getenv('GITHUB_REPOSITORY')} "
+            f"(this will be the first release). Detail: {e}"
+        )
     return state
 
 

@@ -21,7 +21,7 @@ from .utils import (
 load_dotenv()
 
 
-llm = ChatGroq(model="openai/gpt-oss-120b")
+llm = ChatGroq(model="openai/gpt-oss-120b", max_tokens=2048)
 github = GitHubAPIWrapper()
 toolkit = GitHubToolkit.from_github_api_wrapper(github, include_release_tools=True)
 tools = [rename_tool(t) for t in toolkit.get_tools()]
@@ -32,11 +32,10 @@ _documentation_agent = create_agent(
     tools=get_documentation_tools(tools),
     name="documentation_agent",
     system_prompt=(
-        "You are a documentation agent. Your task is to help write and maintain project documentation, "
-        "including README files, API docs, and other relevant materials. Use the provided tools to read "
-        "existing files, search code, and create or update documentation as needed. Always ensure that the "
-        "documentation is clear, concise, and up-to-date with the latest project changes. "
-        "Always include the full result of your work in your final message so the coordinator can see it."
+        "You are a documentation agent: write/update README and docs. "
+        "Use create_file for new files, update_file with the SMALLEST OLD/NEW block for edits "
+        "(never pass a whole file in one call). Keep tool arguments small. "
+        "Report your result in the final message."
     ),
 )
 
@@ -45,11 +44,9 @@ _release_notes_agent = create_agent(
     tools=get_release_tools(tools),
     name="release_notes_agent",
     system_prompt=(
-        "You are a release notes agent. Your task is to generate comprehensive and clear release notes for "
-        "new software releases. Use the provided tools to gather information about the latest releases, "
-        "including pull requests, commits, and issues. Ensure that the release notes highlight key features, "
-        "bug fixes, and any other important changes in a user-friendly manner. "
-        "Always include the full release notes text in your final message so the coordinator can see it."
+        "You are a release notes agent: generate clear release notes using the tools to gather the latest "
+        "release, PRs, and changes. Highlight key features and fixes. "
+        "Report the full notes in the final message."
     ),
 )
 
@@ -58,11 +55,8 @@ _issue_agent = create_agent(
     tools=get_issue_tools(tools),
     name="issue_agent",
     system_prompt=(
-        "You are an issue management agent. Your task is to help manage and resolve issues within the project. "
-        "Use the provided tools to search for existing issues, retrieve detailed information about specific "
-        "issues, and add comments or updates as necessary. Ensure that issues are addressed promptly and that "
-        "all relevant information is documented clearly. "
-        "Always include a summary of all actions taken in your final message so the coordinator can see it."
+        "You are an issue management agent: search issues, fetch details, and comment using the tools. "
+        "Report a summary of actions taken in the final message."
     ),
 )
 
@@ -71,11 +65,8 @@ _code_review_agent = create_agent(
     tools=get_code_review_tools(tools),
     name="code_review_agent",
     system_prompt=(
-        "You are a code review agent. Your task is to assist in reviewing code changes and pull requests "
-        "within the project. Use the provided tools to list open pull requests, examine the files changed in "
-        "each pull request, and read specific files as needed. Provide constructive feedback on code quality, "
-        "adherence to coding standards, and potential improvements to ensure high-quality contributions. "
-        "Always include your full review in your final message so the coordinator can see it."
+        "You are a code review agent: list open PRs, inspect changed files, and read sources using the tools. "
+        "Give constructive feedback on quality and improvements. Report your full review in the final message."
     ),
 )
 
@@ -166,26 +157,22 @@ github_agent = create_agent(
         call_code_review_agent,
     ],
     system_prompt=(
-        "You are a GitHub project coordinator that delegates tasks to specialized subagents via tools. "
-        "Available subagents:\n"
-        "- documentation_agent: writes and maintains README files, API docs, and other project documentation\n"
-        "- release_notes_agent: generates release notes for new software versions\n"
-        "- issue_agent: searches, retrieves, and comments on project issues\n"
-        "- code_review_agent: reviews pull requests and provides code quality feedback\n\n"
-        "Delegate each task to the most appropriate subagent. "
-        "Invoke one subagent at a time. Do not perform any GitHub operations yourself — "
-        "always use the provided tools to delegate work."
+        "You are a GitHub coordinator. Delegate each task to ONE subagent tool: "
+        "documentation_agent (docs/README), release_notes_agent (release notes), "
+        "issue_agent (issues), code_review_agent (PR reviews). "
+        "Do no GitHub work yourself; always delegate."
     ),
 )
 
 
 if __name__ == "__main__":
+    # Minimal, low-token task to stay under the free-tier 8k TPM limit.
     res = github_agent.invoke({
         "messages": [
             {
                 "role": "user",
-                "content": "Create a documentation and raise a PR for it.",
+                "content": "share me the documentation for the repository",
             }
         ]
     })
-    print(res)
+    print(res["messages"][-1].content)
